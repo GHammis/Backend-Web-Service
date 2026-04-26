@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book List</title>
+
+    <style>
+    /* Basic Layout */
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; padding: 40px; }
+    h1, h2 { color: #333; }
+
+    /* CSS Grid for the product listing */
+    #books {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 20px;
+        margin-top: 20px;
+    }
+
+    /* Flexbox for card structure */
+    .book-card {
+        background: white;
+        border-radius: 8px;
+        padding: 20px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border: 1px solid #ddd;
+    }
+
+    /* Styling Forms */
+    input, select { 
+        padding: 10px; margin: 8px 0; width: 100%; 
+        border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; 
+    }
+    
+    button { 
+        padding: 10px 15px; border: none; border-radius: 4px; 
+        cursor: pointer; font-weight: bold; transition: 0.3s;
+    }
+
+    #addBtn, #updateBtn { background-color: #28a745; color: white; }
+    #deleteBtn { background-color: #dc3545; color: white; }
+    button:hover { opacity: 0.8; }
+
+    .id-tag { font-family: monospace; background: #eee; padding: 2px 4px; border-radius: 3px; font-size: 0.85em; }
+</style>
+</head>
+<body>
+    <h1>My Book Collection</h1>
+
+    <h2>Add a Book</h2>
+    <input type="text" id="title" placeholder="Title">
+    <input type="text" id="author" placeholder="Author">
+    <input type="number" id="year" placeholder="Year">
+    <button id="addBtn">Add Book</button>
+    <p id="message"></p>
+
+    <hr>
+
+    <h2>Update a Book</h2>
+    <input type="text" id="updateID" placeholder="Book Id to update"> <br>
+    <input type="text" id="updateTitle" placeholder="New Title"> <br>
+    <input type="number" id="updateYear" placeholder="New Year"> <br>
+    <select id = "updatePublished">
+        <option value=""> -- No Change -- </option>
+        <option value="true"> -- True -- </option>
+        <option value="false"> -- False -- </option>
+    </select>
+
+    <button id="updateBtn">Update Book</button>
+    <p id="updateMessage"></p>
+
+    <hr>
+
+    <h2>Delete a Book</h2>
+    <input type="number" id="deleteID" placeholder="Book ID to delete">
+    <button id="deleteBtn" style="background-color: #ff4d4d; color: white;">Delete Book</button>
+    <p id="deleteMessage"></p>
+
+    <h2>All Books</h2>
+    <button id="fetchBtn">Fetch Books</button>
+    <pre id="booksDebug" style="white-space:pre-wrap; background:#f6f6f6; padding:8px; display:none;"></pre>
+    <div id="books"></div>
+
+    <script>
+
+        // POST - Add a new book
+    document.getElementById('addBtn').addEventListener('click', () => {
+    // 1. Get the current books to determine the next ID
+    fetch('/api')
+        .then(res => res.json())
+        .then(books => {
+            // Find the highest current ID and add 1
+            const nextId = books.length > 0 
+                ? Math.max(...books.map(b => Number(b.id) || 0)) + 1 
+                : 1;
+
+            const newBook = {
+                id: nextId,
+                title: document.getElementById('title').value,
+                author: document.getElementById('author').value,
+                year: Number(document.getElementById('year').value)
+            };
+
+            if (!newBook.title) {
+                document.getElementById('message').textContent = "Title is required!";
+                return;
+            }
+
+            // 2. Send the new book to the server
+            return fetch('/api', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(newBook)
+            });
+        })
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('message').textContent = "Book added successfully with ID: " + data.id;
+            
+            // Clear inputs
+            document.getElementById('title').value = '';
+            document.getElementById('author').value = '';
+            document.getElementById('year').value = '';
+            
+            // Refresh the list automatically
+            document.getElementById('fetchBtn').click();
+        })
+        .catch(err => {
+            console.error(err);
+            document.getElementById('message').textContent = "Error adding book.";
+        });
+    });
+
+        // GET - Fetch all books
+// GET - Fetch all books and display in a GRID
+document.getElementById('fetchBtn').addEventListener('click', () => {
+    fetch('/api')
+        .then(res => res.json())
+        .then(books => {
+            const container = document.getElementById('books');
+            if (books.length === 0) {
+                container.innerHTML = '<p>No books found.</p>';
+                return;
+            }
+
+            let html = ''; // Reset container
+            books.forEach(book => {
+                // Build the Card structure
+                html += `
+                    <div class="book-card">
+                        <div>
+                            <h3 style="margin-top:0; color: #2c3e50;">${book.title || 'Untitled'}</h3>
+                            <p><strong>Author:</strong> ${book.author || 'N/A'}</p>
+                            <p><strong>Year:</strong> ${book.year || 'N/A'}</p>
+                        </div>
+                        <div style="border-top: 1px solid #eee; padding-top: 10px; margin-bottom: 15px; font-size: 0.85em;">
+                            <p style="margin: 5px 0;"><strong>Custom ID:</strong> <span class="id-tag">${book.id}</span></p>
+                            <p style="margin: 5px 0;"><strong>Mongo _id:</strong> <span class="id-tag">${book._id}</span></p>
+                        </div>
+                        <button onclick="deleteBook(${book.id})" style="background:#dc3545; color:white; width: 100%;">
+                            Delete Book
+                        </button>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        })
+        .catch(err => {
+            document.getElementById('books').innerHTML = '<p>Error fetching books.</p>';
+            console.error(err);
+        });
+});
+
+    // DELETE - Remove a book by ID
+document.getElementById('deleteBtn').addEventListener('click', () => {
+    const id = document.getElementById('deleteID').value;
+
+    if (!id) {
+        document.getElementById('deleteMessage').textContent = "Please enter an ID to delete.";
+        return;
+    }
+
+    if (!confirm(`Are you sure you want to delete book ID: ${id}?`)) return;
+
+    fetch(`/api/${id}`, {
+        method: 'DELETE'
+    })
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById('deleteMessage').textContent = "Success: Book Deleted";
+        document.getElementById('deleteID').value = '';
+        
+        // Automatically refresh the list so you see it's gone
+        document.getElementById('fetchBtn').click();
+    })
+    .catch(err => {
+        document.getElementById('deleteMessage').textContent = "Error deleting book.";
+        console.error(err);
+    });
+});
+
+        //UPDATE
+         document.getElementById('updateBtn').addEventListener('click', () => {
+            const id = document.getElementById("updateID").value;
+            if(!id){
+                document.getElementById("updateMessage").textContent = 
+                "Book id must be there"
+                return;
+            }
+
+            //We will send this to the server --> and server will send this to the MongoDB
+            const updates = {
+
+
+            }
+
+            const title = document.getElementById("updateTitle").value;
+            const year = document.getElementById("updateYear").value;
+            const published = document.getElementById("updatePublished").value;
+
+            //If user does not want to update title, let not send empty title
+            if(title) updates.title = title;
+            if(year) updates.year = Number(year);
+            if(published !== '') updates.published = (published === 'true');
+
+            //what if user only inserts the ID?
+            //we dont want to send the empty object to the server
+            if(Object.keys(updates).length === 0){
+                //user only inserted the id
+                document.getElementById("updateMessage").textContent = 
+                "At least insert something"
+            }
+
+            //we want to send this to server
+            fetch(`/api/${id}`, {
+                method: 'PUT',
+                headers: {'Content-Type' : 'application/json'},
+                body: JSON.stringify(updates)
+            })
+            .then(res=> res.json())
+            .then(data=>{
+
+                document.getElementById("updateMessage").textContent =
+                "Success == Book Updated";
+                
+                //Make the form fields empty
+                document.getElementById("updateTitle").value = '';
+                document.getElementById("updateYear").value = '';
+                document.getElementById("updatePublished").value = '';
+
+
+            })
+            .catch(err=>{
+                
+                document.getElementById("updateMessage").textContent =
+                "Error updating book";
+
+            })
+
+        });
+
+    </script>
+</body>
+</html>
